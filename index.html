@@ -230,7 +230,7 @@
           <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
             <div class="flex items-center justify-between mb-3">
               <h2 class="text-base font-bold text-slate-900 dark:text-white">Rating Curve</h2>
-              <button type="button" data-jump-tab="plots" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">All 6 plots &rarr;</button>
+              <button type="button" data-jump-tab="plots" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">All 8 plots &rarr;</button>
             </div>
             <div class="relative h-44">
               <canvas id="chart-overview-mini"></canvas>
@@ -296,6 +296,23 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Plot 0: Reading Timeline (Packed Swimlanes) -->
+        <div class="lg:col-span-2 bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Reading Timeline</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Start-to-finish spans packed into swimlanes — stacks vertically whenever you read multiple books at once</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 self-start sm:self-auto">
+              <button type="button" data-tl-color="format" class="tl-color-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Format</button>
+              <button type="button" data-tl-color="tier" class="tl-color-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Tier</button>
+              <button type="button" data-tl-color="genre" class="tl-color-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Genre</button>
+            </div>
+          </div>
+          <div id="timeline-legend" class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400"></div>
+          <div id="timeline-container" class="w-full overflow-x-auto"></div>
+        </div>
+
         <!-- Plot 1: Rating Distribution -->
         <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
           <div class="mb-4">
@@ -329,6 +346,7 @@
               <button type="button" data-pace="books" class="pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Books</button>
               <button type="button" data-pace="pages" class="pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Pages</button>
               <button type="button" data-pace="hours" class="pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Hours</button>
+              <button type="button" data-pace="avgDays" class="pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Avg Days</button>
             </div>
           </div>
           <div class="relative h-72">
@@ -377,6 +395,26 @@
             <canvas id="chart-pubyear"></canvas>
           </div>
         </div>
+
+        <!-- Plot 7: Time to Finish -->
+        <div class="lg:col-span-2 bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Time to Finish</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Days elapsed from start date to finish date for completed books</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="duration-summary-pill" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">Median: — · Avg: —</span>
+              <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5">
+                <button type="button" data-duration-mode="dist" class="duration-mode-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Distribution</button>
+                <button type="button" data-duration-mode="books" class="duration-mode-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">By Book</button>
+              </div>
+            </div>
+          </div>
+          <div id="chart-duration-wrap" class="relative h-72">
+            <canvas id="chart-duration"></canvas>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -415,6 +453,8 @@
             </select>
             <select id="log-sort" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium">
               <option value="recent">Sort: Recent Finish</option>
+              <option value="start-desc">Sort: Recent Start</option>
+              <option value="start-asc">Sort: Oldest Start</option>
               <option value="rating-desc">Sort: Highest Rating</option>
               <option value="rating-asc">Sort: Lowest Rating</option>
               <option value="title-asc">Sort: Title (A–Z)</option>
@@ -427,7 +467,7 @@
 
         <!-- Responsive Table -->
         <div class="overflow-x-auto -mx-5 sm:-mx-6 px-5 sm:px-6">
-          <table class="w-full text-left border-collapse min-w-[720px]">
+          <table class="w-full text-left border-collapse min-w-[820px]">
             <thead>
               <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <th class="py-3 pr-4">Book</th>
@@ -435,6 +475,7 @@
                 <th class="py-3 px-3">Format</th>
                 <th class="py-3 px-3">Length</th>
                 <th class="py-3 px-3">Published</th>
+                <th class="py-3 px-3">Started</th>
                 <th class="py-3 px-3">Finished</th>
                 <th class="py-3 px-3">Rating</th>
                 <th class="py-3 pl-3 text-right">Tier</th>
@@ -604,6 +645,8 @@
       books: [],
       toRead: [],
       paceMetric: 'books',
+      durationMode: 'dist',
+      timelineColorBy: 'format',
       yearRange: 'modern',
       tierGenre: 'all',
       tierFormat: 'all',
@@ -733,6 +776,16 @@
       if (y < 100) y += 2000;
       if (isNaN(m) || isNaN(d) || isNaN(y)) return null;
       return new Date(y, m - 1, d);
+    }
+
+    function getDaysToFinish(book) {
+      if (book.status !== 'Finished') return null;
+      const start = parseSheetDate(book.startDate);
+      const finish = parseSheetDate(book.finishDate);
+      if (!start || !finish) return null;
+      const diff = Math.round((finish.getTime() - start.getTime()) / 86400000);
+      if (diff < 0) return null;
+      return Math.max(1, diff);
     }
 
     function parseCSV(text) {
@@ -1194,11 +1247,31 @@
         return true;
       });
 
+      const statusRank = st => (st === 'Reading' ? 0 : st === 'Finished' ? 1 : 2);
       list.sort((a, b) => {
         if (state.logSort === 'recent') {
-          const da = parseSheetDate(a.finishDate) || parseSheetDate(a.startDate);
-          const db = parseSheetDate(b.finishDate) || parseSheetDate(b.startDate);
-          return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+          const ra = statusRank(a.status);
+          const rb = statusRank(b.status);
+          if (ra !== rb) return ra - rb;
+          if (a.status === 'Finished') {
+            const fa = parseSheetDate(a.finishDate);
+            const fb = parseSheetDate(b.finishDate);
+            const diff = (fb ? fb.getTime() : 0) - (fa ? fa.getTime() : 0);
+            if (diff !== 0) return diff;
+          }
+          const sa = parseSheetDate(a.startDate);
+          const sb = parseSheetDate(b.startDate);
+          return (sb ? sb.getTime() : 0) - (sa ? sa.getTime() : 0);
+        }
+        if (state.logSort === 'start-desc') {
+          const sa = parseSheetDate(a.startDate);
+          const sb = parseSheetDate(b.startDate);
+          return (sb ? sb.getTime() : 0) - (sa ? sa.getTime() : 0);
+        }
+        if (state.logSort === 'start-asc') {
+          const sa = parseSheetDate(a.startDate);
+          const sb = parseSheetDate(b.startDate);
+          return (sa ? sa.getTime() : Infinity) - (sb ? sb.getTime() : Infinity);
         }
         if (state.logSort === 'rating-desc') return (b.rating ?? -1) - (a.rating ?? -1);
         if (state.logSort === 'rating-asc') return (a.rating ?? 99) - (b.rating ?? 99);
@@ -1213,7 +1286,7 @@
 
       const tbody = document.getElementById('log-table-body');
       if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-400">No books match your filters.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="py-10 text-center text-sm text-slate-400">No books match your filters.</td></tr>';
         return;
       }
 
@@ -1236,6 +1309,7 @@
             ${b.pages ? `${b.pages} pp` : (b.hours ? `${b.hours} hrs` : '—')}
           </td>
           <td class="py-3 px-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${b.published || '—'}</td>
+          <td class="py-3 px-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${escapeHtml(b.startDate || '—')}</td>
           <td class="py-3 px-3 text-xs whitespace-nowrap">
             ${b.status === 'Finished' ? `<span class="text-slate-600 dark:text-slate-300">${escapeHtml(b.finishDate || '—')}</span>` : getStatusBadgeHtml(b.status)}
           </td>
@@ -1318,6 +1392,7 @@
 
     function renderPlots() {
       const theme = getChartTheme();
+      renderReadingTimeline();
 
       // 1. Rating Distribution (1.5 - 5.0)
       destroyChart('ratings');
@@ -1495,6 +1570,9 @@
 
       // 6. Publication Year vs. Rating by Genre
       renderPubYearChart();
+
+      // 7. Time to Finish
+      renderDurationChart();
     }
 
     function renderPaceChart() {
@@ -1502,6 +1580,7 @@
       const theme = getChartTheme();
       const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const vals = Array(12).fill(0);
+      const dayCounts = Array(12).fill(0);
 
       state.books.forEach(b => {
         if (b.status !== 'Finished') return;
@@ -1511,12 +1590,26 @@
         if (state.paceMetric === 'books') vals[m] += 1;
         else if (state.paceMetric === 'pages') vals[m] += (b.pages || 0);
         else if (state.paceMetric === 'hours') vals[m] += (b.hours || 0);
+        else if (state.paceMetric === 'avgDays') {
+          const days = getDaysToFinish(b);
+          if (days !== null) {
+            vals[m] += days;
+            dayCounts[m] += 1;
+          }
+        }
       });
+
+      if (state.paceMetric === 'avgDays') {
+        for (let i = 0; i < 12; i++) {
+          vals[i] = dayCounts[i] ? Math.round(vals[i] / dayCounts[i]) : 0;
+        }
+      }
 
       const meta = {
         books: { label: 'Books Finished', color: '#10B981' },
         pages: { label: 'Pages Read', color: '#3B82F6' },
         hours: { label: 'Hours Listened', color: '#F59E0B' },
+        avgDays: { label: 'Avg Days to Finish', color: '#EC4899' },
       }[state.paceMetric];
 
       document.querySelectorAll('.pace-btn').forEach(btn => {
@@ -1620,6 +1713,299 @@
       });
     }
 
+    function getTimelineBarColor(book, mode) {
+      if (book.status === 'DNF') return '#94A3B8';
+      if (mode === 'format') {
+        if (book.format === 'Audiobook') return '#10B981';
+        if (book.format === 'Ebook') return '#8B5CF6';
+        return '#3B82F6';
+      }
+      if (mode === 'tier') {
+        const t = TIERS.find(x => x.key === book.tier);
+        return t ? t.bg : '#94A3B8';
+      }
+      return GENRE_COLORS[book.genre] || '#64748B';
+    }
+
+    function renderReadingTimeline() {
+      const container = document.getElementById('timeline-container');
+      const legendEl = document.getElementById('timeline-legend');
+      if (!container) return;
+
+      const dark = document.documentElement.classList.contains('dark');
+      const mutedCol = dark ? '#64748B' : '#94A3B8';
+      const gridCol = dark ? 'rgba(148,163,184,0.14)' : 'rgba(15,23,42,0.08)';
+      const laneBg = dark ? 'rgba(255,255,255,0.025)' : 'rgba(15,23,42,0.02)';
+      const ongoingStroke = dark ? '#E2E8F0' : '#0F172A';
+
+      // Update active color-by buttons
+      document.querySelectorAll('.tl-color-btn').forEach(btn => {
+        const active = btn.dataset.tlColor === state.timelineColorBy;
+        btn.className = `tl-color-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+          active ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`;
+      });
+
+      // Build legend
+      let legendItems = [];
+      if (state.timelineColorBy === 'format') {
+        legendItems = [
+          { label: 'Physical Book', color: '#3B82F6' },
+          { label: 'Ebook', color: '#8B5CF6' },
+          { label: 'Audiobook', color: '#10B981' },
+          { label: 'DNF', color: '#94A3B8' },
+        ];
+      } else if (state.timelineColorBy === 'tier') {
+        legendItems = [...TIERS.map(t => ({ label: `${t.key} Tier`, color: t.bg })), { label: 'Unranked / Reading', color: '#94A3B8' }];
+      } else {
+        const genresPresent = Array.from(new Set(state.books.map(b => b.genre))).sort();
+        legendItems = genresPresent.map(g => ({ label: g, color: GENRE_COLORS[g] || '#64748B' }));
+      }
+      legendEl.innerHTML = legendItems.map(it =>
+        `<span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background:${it.color}"></span><span>${escapeHtml(it.label)}</span></span>`
+      ).join('') + '<span class="inline-flex items-center gap-1.5 ml-auto text-[11px] opacity-80"><span class="w-3 h-2.5 rounded-sm border border-dashed border-current inline-block"></span>Still Reading (to today)</span>';
+
+      // Build intervals
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const DAY = 86400000;
+      const intervals = [];
+      state.books.forEach(b => {
+        const start = parseSheetDate(b.startDate);
+        if (!start) return;
+        let end = null;
+        let isOngoing = false;
+        let isDnf = false;
+        if (b.status === 'Finished') {
+          end = parseSheetDate(b.finishDate);
+          if (!end || end < start) end = new Date(start.getTime() + DAY);
+        } else if (b.status === 'Reading') {
+          end = today >= start ? new Date(today.getTime()) : new Date(start.getTime() + DAY);
+          isOngoing = true;
+        } else {
+          end = new Date(start.getTime() + 4 * DAY);
+          isDnf = true;
+        }
+        intervals.push({
+          book: b,
+          startMs: start.getTime(),
+          endMs: Math.max(end.getTime(), start.getTime() + DAY),
+          isOngoing,
+          isDnf,
+        });
+      });
+
+      if (!intervals.length) {
+        container.innerHTML = '<p class="text-sm text-slate-400 py-8 text-center">No books with start dates available.</p>';
+        return;
+      }
+
+      const minMs = Math.min(...intervals.map(x => x.startMs)) - 3 * DAY;
+      const maxMs = Math.max(...intervals.map(x => x.endMs)) + 5 * DAY;
+      const spanMs = Math.max(DAY, maxMs - minMs);
+
+      // Pack into minimal non-overlapping swimlanes
+      const sorted = [...intervals].sort((a, b) => a.startMs - b.startMs || (b.endMs - b.startMs) - (a.endMs - a.startMs));
+      const lanes = [];
+      const gapMs = 2 * DAY;
+      sorted.forEach(it => {
+        let placed = false;
+        for (let i = 0; i < lanes.length; i++) {
+          const last = lanes[i][lanes[i].length - 1];
+          if (last.endMs + gapMs <= it.startMs) {
+            lanes[i].push(it);
+            placed = true;
+            break;
+          }
+        }
+        if (!placed) lanes.push([it]);
+      });
+
+      const totalWidth = 960;
+      const padLeft = 14;
+      const padRight = 16;
+      const plotW = totalWidth - padLeft - padRight;
+      const xOf = ms => padLeft + ((ms - minMs) / spanMs) * plotW;
+
+      const topAxisH = 26;
+      const laneH = 36;
+      const barH = 26;
+      const svgH = topAxisH + lanes.length * laneH + 10;
+
+      const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const ticks = [];
+      const firstDate = new Date(minMs);
+      let cursor = new Date(firstDate.getFullYear(), firstDate.getMonth(), 1);
+      if (cursor.getTime() < minMs) cursor = new Date(firstDate.getFullYear(), firstDate.getMonth() + 1, 1);
+      while (cursor.getTime() <= maxMs) {
+        ticks.push({
+          x: xOf(cursor.getTime()),
+          label: `${monthNames[cursor.getMonth()]}${cursor.getMonth() === 0 ? " '" + String(cursor.getFullYear()).slice(-2) : ''}`
+        });
+        cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+      }
+
+      const gridSvg = ticks.map(t => `
+        <line x1="${t.x.toFixed(1)}" y1="${topAxisH}" x2="${t.x.toFixed(1)}" y2="${svgH - 6}" stroke="${gridCol}" stroke-width="1" />
+        <text x="${(t.x + 4).toFixed(1)}" y="17" fill="${mutedCol}" font-size="11" font-weight="600">${t.label}</text>
+      `).join('');
+
+      let swimSvg = '';
+      lanes.forEach((lane, lIdx) => {
+        const ly = topAxisH + lIdx * laneH;
+        if (lIdx % 2 === 0) {
+          swimSvg += `<rect x="${padLeft}" y="${ly}" width="${plotW}" height="${laneH}" rx="6" fill="${laneBg}" />`;
+        }
+        lane.forEach(it => {
+          const x1 = xOf(it.startMs);
+          const x2 = xOf(it.endMs);
+          const w = Math.max(8, x2 - x1);
+          const by = ly + (laneH - barH) / 2;
+          const color = getTimelineBarColor(it.book, state.timelineColorBy);
+          const barTextCol = color === '#FECA57' ? '#1E293B' : '#FFFFFF';
+          const dashAttr = it.isOngoing
+            ? `stroke-dasharray="4 2" stroke="${ongoingStroke}" stroke-width="1.3"`
+            : (it.isDnf ? 'opacity="0.6" stroke-dasharray="2 2" stroke="#FFFFFF" stroke-width="1"' : '');
+
+          let insideText = '';
+          if (w >= 46) {
+            const maxChars = Math.max(4, Math.floor((w - 12) / 6.3));
+            const txt = it.book.title.length > maxChars ? it.book.title.slice(0, maxChars - 1) + '…' : it.book.title;
+            insideText = `<text x="${(x1 + 6).toFixed(1)}" y="${(by + 16.5).toFixed(1)}" fill="${barTextCol}" font-size="11" font-weight="600" pointer-events="none">${escapeHtml(txt)}</text>`;
+          }
+
+          swimSvg += `
+            <g class="book-click-target tier-tooltip-trigger cursor-pointer" data-book-id="${it.book.id}">
+              <rect x="${x1.toFixed(1)}" y="${by.toFixed(1)}" width="${w.toFixed(1)}" height="${barH}" rx="6" fill="${color}" ${dashAttr} />
+              ${insideText}
+            </g>
+          `;
+        });
+      });
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${totalWidth} ${svgH}" class="w-full min-w-[700px] h-auto select-none">
+          ${gridSvg}
+          ${swimSvg}
+        </svg>
+      `;
+    }
+
+    function renderDurationChart() {
+      destroyChart('duration');
+      const theme = getChartTheme();
+      const items = state.books
+        .map(b => ({ book: b, days: getDaysToFinish(b) }))
+        .filter(x => x.days !== null);
+
+      const sortedDays = items.map(x => x.days).sort((a, b) => a - b);
+      const avg = sortedDays.length ? Math.round(sortedDays.reduce((a, b) => a + b, 0) / sortedDays.length) : 0;
+      const mid = Math.floor(sortedDays.length / 2);
+      const median = sortedDays.length
+        ? (sortedDays.length % 2 !== 0 ? sortedDays[mid] : Math.round((sortedDays[mid - 1] + sortedDays[mid]) / 2))
+        : 0;
+      document.getElementById('duration-summary-pill').textContent = `Median: ${median}d · Avg: ${avg}d (${items.length} books)`;
+
+      document.querySelectorAll('.duration-mode-btn').forEach(btn => {
+        const active = btn.dataset.durationMode === state.durationMode;
+        btn.className = `duration-mode-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+          active ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`;
+      });
+
+      const wrap = document.getElementById('chart-duration-wrap');
+      if (state.durationMode === 'dist') {
+        wrap.style.height = '288px';
+        const bins = [
+          { label: '1–7 days', min: 1, max: 7 },
+          { label: '8–14 days', min: 8, max: 14 },
+          { label: '15–21 days', min: 15, max: 21 },
+          { label: '22–30 days', min: 22, max: 30 },
+          { label: '31–60 days', min: 31, max: 60 },
+          { label: '60+ days', min: 61, max: 99999 },
+        ];
+        const bucketItems = bins.map(bin => items.filter(x => x.days >= bin.min && x.days <= bin.max));
+        state.charts.duration = new Chart(document.getElementById('chart-duration'), {
+          type: 'bar',
+          data: {
+            labels: bins.map(b => b.label),
+            datasets: [{
+              label: 'Books',
+              data: bucketItems.map(arr => arr.length),
+              backgroundColor: ['#10B981', '#14B8A6', '#3B82F6', '#6366F1', '#F59E0B', '#EC4899'],
+              borderRadius: 8,
+              maxBarThickness: 56,
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: theme.tooltipBg,
+                padding: 10,
+                cornerRadius: 8,
+                callbacks: {
+                  afterLabel: (ctx) => {
+                    const arr = bucketItems[ctx.dataIndex] || [];
+                    if (!arr.length) return '';
+                    const sample = arr.slice(0, 5).map(x => `• ${x.book.title} (${x.days}d)`);
+                    if (arr.length > 5) sample.push(`+${arr.length - 5} more`);
+                    return sample;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { grid: { display: false }, ticks: { color: theme.text } },
+              y: { beginAtZero: true, ticks: { stepSize: 1, color: theme.text }, grid: { color: theme.grid } }
+            }
+          }
+        });
+      } else {
+        const sorted = [...items].sort((a, b) => b.days - a.days);
+        wrap.style.height = `${Math.max(320, sorted.length * 24 + 60)}px`;
+        state.charts.duration = new Chart(document.getElementById('chart-duration'), {
+          type: 'bar',
+          data: {
+            labels: sorted.map(x => x.book.title.length > 28 ? x.book.title.slice(0, 27) + '…' : x.book.title),
+            datasets: [{
+              label: 'Days to Finish',
+              data: sorted.map(x => x.days),
+              backgroundColor: sorted.map(x => x.days > 45 ? '#EC4899' : x.days > 21 ? '#F59E0B' : '#3B82F6'),
+              borderRadius: 5,
+              barThickness: 14,
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: theme.tooltipBg,
+                padding: 10,
+                cornerRadius: 8,
+                callbacks: {
+                  title: (ctxs) => sorted[ctxs[0].dataIndex].book.title,
+                  label: (ctx) => {
+                    const item = sorted[ctx.dataIndex];
+                    return ` ${item.days} days (${item.book.startDate} → ${item.book.finishDate})`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { beginAtZero: true, ticks: { color: theme.text }, grid: { color: theme.grid }, title: { display: true, text: 'Days', color: theme.text, font: { size: 11 } } },
+              y: { grid: { display: false }, ticks: { color: theme.text, font: { size: 11 } } }
+            }
+          }
+        });
+      }
+    }
+
     // =========================================================================
     // 9. INTERACTION HANDLERS (Tabs, Modals, Tooltips, Theme, Filters)
     // =========================================================================
@@ -1679,7 +2065,7 @@
           </div>
           <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
             <div class="text-slate-400">Dates Read</div>
-            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeHtml(b.startDate || '—')} &rarr; ${escapeHtml(b.finishDate || 'In progress')}</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeHtml(b.startDate || '—')} &rarr; ${escapeHtml(b.finishDate || 'In progress')}${getDaysToFinish(b) !== null ? ` <span class="text-slate-400 font-normal">(${getDaysToFinish(b)}d)</span>` : ''}</div>
           </div>
         </div>
       `;
@@ -1764,6 +2150,18 @@
           renderPubYearChart();
         });
       });
+      document.querySelectorAll('.duration-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.durationMode = btn.dataset.durationMode;
+          renderDurationChart();
+        });
+      });
+      document.querySelectorAll('.tl-color-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.timelineColorBy = btn.dataset.tlColor;
+          renderReadingTimeline();
+        });
+      });
 
       // Book log filters
       document.getElementById('log-search').addEventListener('input', e => { state.logSearch = e.target.value; renderBookLog(); });
@@ -1809,6 +2207,7 @@
           <span class="text-slate-400">·</span>
           <span>${escapeHtml(b.format)}${b.pages ? ` (${b.pages}p)` : (b.hours ? ` (${b.hours}h)` : '')}</span>
           ${b.published ? `<span class="text-slate-400">· ${b.published}</span>` : ''}
+          ${b.startDate ? `<div class="w-full text-slate-300 mt-1">${escapeHtml(b.startDate)} → ${escapeHtml(b.finishDate || 'Reading')}${getDaysToFinish(b) !== null ? ` (${getDaysToFinish(b)} days)` : ''}</div>` : ''}
         `;
         tooltip.classList.add('visible');
       });
