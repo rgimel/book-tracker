@@ -1,0 +1,1889 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Book Tracker — Reading Log, Tier List & Analytics</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+
+    /* Classic TierMaker cover tile & floating tooltip */
+    .tier-cover-wrap {
+      position: relative;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .tier-cover-wrap:hover {
+      transform: translateY(-3px) scale(1.04);
+      z-index: 30;
+    }
+
+    #floating-tooltip {
+      position: fixed;
+      pointer-events: none;
+      z-index: 60;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      max-width: 260px;
+    }
+    #floating-tooltip.visible {
+      opacity: 1;
+    }
+
+    .book-cover-fallback {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8px;
+      color: #ffffff;
+      text-align: left;
+      overflow: hidden;
+      position: relative;
+    }
+    .book-cover-fallback::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 5px;
+      background: rgba(0, 0, 0, 0.22);
+    }
+  </style>
+</head>
+<body class="bg-[#F6F7F9] text-slate-900 dark:bg-[#0F1115] dark:text-slate-100 min-h-screen transition-colors duration-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 bg-white/90 dark:bg-[#161920]/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <button id="brand-home-btn" type="button" class="flex items-center gap-2.5 shrink-0 group focus:outline-none">
+        <span class="w-8 h-8 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center font-extrabold text-sm tracking-tight shadow-sm">
+          BT
+        </span>
+        <span class="font-extrabold tracking-tight text-base sm:text-lg text-slate-900 dark:text-white">
+          LOGGED
+        </span>
+      </button>
+
+      <!-- Desktop Nav Tabs -->
+      <nav id="desktop-nav" class="hidden md:flex items-center gap-1 bg-slate-100/90 dark:bg-slate-800/70 p-1 rounded-xl" aria-label="Primary">
+        <button type="button" data-tab="overview" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">Overview</button>
+        <button type="button" data-tab="tiers" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">Tier List</button>
+        <button type="button" data-tab="plots" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">Plots</button>
+        <button type="button" data-tab="log" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">Book Log</button>
+        <button type="button" data-tab="toread" class="nav-tab px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all">To Read</button>
+      </nav>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2">
+        <!-- Quick Search -->
+        <div class="relative hidden lg:block">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+          </svg>
+          <input id="global-search" type="search" placeholder="Search books..." class="w-44 xl:w-56 pl-9 pr-3 py-1.5 text-sm rounded-lg bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-slate-300 dark:focus:border-slate-600 focus:bg-white dark:focus:bg-slate-900 focus:outline-none transition-all placeholder:text-slate-400" />
+        </div>
+
+        <!-- Sheet Sync Button -->
+        <button id="open-sync-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors" title="Connect Live Google Sheet">
+          <span id="sync-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span class="hidden sm:inline">Sheet Sync</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="theme-toggle-btn" type="button" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors" aria-label="Toggle dark mode" title="Toggle light/dark mode">
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Nav Tabs -->
+    <div class="md:hidden border-t border-slate-200/80 dark:border-slate-800 px-3 py-2 flex items-center gap-1 overflow-x-auto">
+      <button type="button" data-tab="overview" class="nav-tab-mobile px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all">Overview</button>
+      <button type="button" data-tab="tiers" class="nav-tab-mobile px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all">Tier List</button>
+      <button type="button" data-tab="plots" class="nav-tab-mobile px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all">Plots</button>
+      <button type="button" data-tab="log" class="nav-tab-mobile px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all">Book Log</button>
+      <button type="button" data-tab="toread" class="nav-tab-mobile px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all">To Read</button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+
+    <!-- Data Source Banner (only shows on sync error or live sync confirmation) -->
+    <div id="status-banner" class="hidden rounded-xl px-4 py-3 text-sm flex items-center justify-between gap-3 border"></div>
+
+    <!-- ==================== VIEW 1: OVERVIEW ==================== -->
+    <section id="view-overview" class="view-section space-y-6">
+      <!-- KPI Row -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Books Logged</div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpi-total" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">0</span>
+            <span id="kpi-finished-sub" class="text-xs font-medium text-emerald-600 dark:text-emerald-400">0 finished</span>
+          </div>
+          <div id="kpi-status-sub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">0 reading · 0 DNF</div>
+        </div>
+
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Pages Read</div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpi-pages" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">0</span>
+          </div>
+          <div id="kpi-pages-sub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">Avg 0 pages / book</div>
+        </div>
+
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Hours Listened</div>
+          <div class="mt-2 flex items-baseline gap-2">
+            <span id="kpi-hours" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">0</span>
+            <span class="text-sm font-semibold text-slate-400">hrs</span>
+          </div>
+          <div id="kpi-hours-sub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">0 audiobooks</div>
+        </div>
+
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Average Rating</div>
+          <div class="mt-2 flex items-baseline gap-1.5">
+            <span id="kpi-rating" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white">0.00</span>
+            <span class="text-sm font-semibold text-amber-500">/ 5.0</span>
+          </div>
+          <div id="kpi-rating-sub" class="mt-1 text-xs text-slate-500 dark:text-slate-400">0 rated books</div>
+        </div>
+      </div>
+
+      <!-- Overview Main Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Left 2 Cols: Currently Reading + Recent Finishes -->
+        <div class="lg:col-span-2 space-y-6">
+          <!-- Currently Reading -->
+          <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Currently Reading</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Active books in progress</p>
+              </div>
+              <span id="reading-count-badge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">0 active</span>
+            </div>
+            <div id="overview-reading-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+          </div>
+
+          <!-- Recent Finishes -->
+          <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">Recent Finishes</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Latest completed titles</p>
+              </div>
+              <button type="button" data-jump-tab="log" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">View full log &rarr;</button>
+            </div>
+            <div id="overview-recent-list" class="divide-y divide-slate-100 dark:divide-slate-800/80"></div>
+          </div>
+        </div>
+
+        <!-- Right Col: S-Tier + Quick Mini Rating Chart + To Read Preview -->
+        <div class="space-y-6">
+          <!-- S-Tier Favorites -->
+          <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-md bg-[#FF6B6B] text-white font-extrabold text-xs flex items-center justify-center">S</span>
+                <h2 class="text-base font-bold text-slate-900 dark:text-white">S-Tier Standouts</h2>
+              </div>
+              <button type="button" data-jump-tab="tiers" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">Full tier list &rarr;</button>
+            </div>
+            <div id="overview-stier-list" class="space-y-3"></div>
+          </div>
+
+          <!-- Mini Rating Snapshot -->
+          <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Rating Curve</h2>
+              <button type="button" data-jump-tab="plots" class="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">All 6 plots &rarr;</button>
+            </div>
+            <div class="relative h-44">
+              <canvas id="chart-overview-mini"></canvas>
+            </div>
+          </div>
+
+          <!-- Top Authors Snapshot -->
+          <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Most-Read Authors</h2>
+              <span class="text-xs text-slate-400">Avg rating</span>
+            </div>
+            <div id="overview-authors-list" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: TIER LIST ==================== -->
+    <section id="view-tiers" class="view-section hidden space-y-5">
+      <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">S–D Tier List</h1>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Hover any cover for details, or click to open the full book card.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="tier-filter-genre" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600">
+              <option value="all">All Genres</option>
+            </select>
+            <select id="tier-filter-format" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 font-medium focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600">
+              <option value="all">All Formats</option>
+              <option value="Book">Book</option>
+              <option value="Ebook">Ebook</option>
+              <option value="Audiobook">Audiobook</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- TierMaker Rows -->
+        <div id="tier-board" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Unranked / In Progress / DNF Shelf -->
+      <div id="tier-unranked-card" class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Unranked / Reading / DNF</h2>
+          </div>
+          <span id="tier-unranked-count" class="text-xs font-medium text-slate-400">0 books</span>
+        </div>
+        <div id="tier-unranked-row" class="flex flex-wrap gap-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: PLOTS & ANALYTICS ==================== -->
+    <section id="view-plots" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Plots & Analytics</h1>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Interactive breakdowns generated directly from your book log.</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Plot 1: Rating Distribution -->
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div class="mb-4">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Rating Distribution (1.5 – 5.0)</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Number of finished books at each quarter-point score</p>
+          </div>
+          <div class="relative h-72">
+            <canvas id="chart-ratings"></canvas>
+          </div>
+        </div>
+
+        <!-- Plot 2: Genres Read & Avg Rating -->
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div class="mb-4">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Genres Read & Average Rating</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Book count (bars) vs. average score (line) — normalized genre casing</p>
+          </div>
+          <div class="relative h-72">
+            <canvas id="chart-genres"></canvas>
+          </div>
+        </div>
+
+        <!-- Plot 3: Reading Pace Over 2026 -->
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Reading Pace Over 2026</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Monthly progress by finish date</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 self-start">
+              <button type="button" data-pace="books" class="pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Books</button>
+              <button type="button" data-pace="pages" class="pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Pages</button>
+              <button type="button" data-pace="hours" class="pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">Hours</button>
+            </div>
+          </div>
+          <div class="relative h-72">
+            <canvas id="chart-pace"></canvas>
+          </div>
+        </div>
+
+        <!-- Plot 4: Format Split -->
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div class="mb-4">
+            <h2 class="text-base font-bold text-slate-900 dark:text-white">Format Split</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Share of Physical Books, Ebooks, and Audiobooks</p>
+          </div>
+          <div class="relative h-72">
+            <canvas id="chart-formats"></canvas>
+          </div>
+        </div>
+
+        <!-- Plot 5: Page Length Distribution -->
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div class="flex items-start justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Page Length Distribution</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Histogram of print & ebook lengths with recorded page counts</p>
+            </div>
+            <span id="avg-pages-pill" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 whitespace-nowrap">Avg: 420 pp</span>
+          </div>
+          <div class="relative h-72">
+            <canvas id="chart-pages"></canvas>
+          </div>
+        </div>
+
+        <!-- Plot 6: Publication Year vs. Rating by Genre -->
+        <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900 dark:text-white">Publication Year vs. Rating by Genre</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Hover any dot to see title, year, genre, and score</p>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 self-start">
+              <button type="button" data-year-range="modern" class="year-range-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">1900–2026</button>
+              <button type="button" data-year-range="all" class="year-range-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all">All Years</button>
+            </div>
+          </div>
+          <div class="relative h-72">
+            <canvas id="chart-pubyear"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: BOOK LOG ==================== -->
+    <section id="view-log" class="view-section hidden space-y-4">
+      <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">Book Log</h1>
+            <p id="log-count-label" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Showing 0 books</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="log-search" type="search" placeholder="Filter title, author, narrator..." class="w-full sm:w-52 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600" />
+            <select id="log-filter-status" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium">
+              <option value="all">All Status</option>
+              <option value="Finished">Finished</option>
+              <option value="Reading">Reading</option>
+              <option value="DNF">DNF</option>
+            </select>
+            <select id="log-filter-genre" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium">
+              <option value="all">All Genres</option>
+            </select>
+            <select id="log-filter-format" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium">
+              <option value="all">All Formats</option>
+              <option value="Book">Book</option>
+              <option value="Ebook">Ebook</option>
+              <option value="Audiobook">Audiobook</option>
+            </select>
+            <select id="log-filter-tier" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium">
+              <option value="all">All Tiers</option>
+              <option value="S">S Tier</option>
+              <option value="A">A Tier</option>
+              <option value="B">B Tier</option>
+              <option value="C">C Tier</option>
+              <option value="D">D Tier</option>
+            </select>
+            <select id="log-sort" class="text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 font-medium">
+              <option value="recent">Sort: Recent Finish</option>
+              <option value="rating-desc">Sort: Highest Rating</option>
+              <option value="rating-asc">Sort: Lowest Rating</option>
+              <option value="title-asc">Sort: Title (A–Z)</option>
+              <option value="year-desc">Sort: Newest Published</option>
+              <option value="year-asc">Sort: Oldest Published</option>
+              <option value="length-desc">Sort: Longest First</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Responsive Table -->
+        <div class="overflow-x-auto -mx-5 sm:-mx-6 px-5 sm:px-6">
+          <table class="w-full text-left border-collapse min-w-[720px]">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <th class="py-3 pr-4">Book</th>
+                <th class="py-3 px-3">Genre</th>
+                <th class="py-3 px-3">Format</th>
+                <th class="py-3 px-3">Length</th>
+                <th class="py-3 px-3">Published</th>
+                <th class="py-3 px-3">Finished</th>
+                <th class="py-3 px-3">Rating</th>
+                <th class="py-3 pl-3 text-right">Tier</th>
+              </tr>
+            </thead>
+            <tbody id="log-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: TO READ ==================== -->
+    <section id="view-toread" class="view-section hidden space-y-5">
+      <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight text-slate-900 dark:text-white">To Read Shelf</h1>
+            <p id="toread-count-label" class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">0 books waiting on your list</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="toread-search" type="search" placeholder="Filter To Read..." class="w-44 sm:w-56 text-xs sm:text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600" />
+            <button id="random-toread-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 transition-opacity whitespace-nowrap">
+              Pick Random
+            </button>
+          </div>
+        </div>
+
+        <!-- Random Pick Callout -->
+        <div id="random-pick-banner" class="hidden rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 p-4 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Next Read Suggestion</div>
+            <div id="random-pick-title" class="text-base font-bold text-slate-900 dark:text-white mt-0.5"></div>
+          </div>
+          <button id="random-pick-dismiss" type="button" class="text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200">Dismiss</button>
+        </div>
+
+        <!-- To Read Grid -->
+        <div id="toread-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Tooltip for Tier List Covers -->
+  <div id="floating-tooltip" class="rounded-xl bg-slate-900 text-white dark:bg-slate-800 border border-slate-700/80 shadow-xl p-3 text-xs">
+    <div id="tt-title" class="font-bold text-sm leading-snug"></div>
+    <div id="tt-author" class="text-slate-300 mt-0.5"></div>
+    <div id="tt-meta" class="mt-2 pt-2 border-t border-slate-700/80 flex flex-wrap gap-1.5 text-[11px]"></div>
+  </div>
+
+  <!-- Book Detail Modal -->
+  <div id="book-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-6 shadow-2xl relative">
+      <button id="book-modal-close" type="button" class="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <div id="book-modal-body" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Connect Google Sheet & GitHub Pages Modal -->
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto space-y-5">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900 dark:text-white">Connect Live Google Sheet</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Currently showing your snapshot from <span class="font-semibold">fancy_book_tracker</span>. Paste published CSV URLs to sync live.</p>
+        </div>
+        <button id="sync-modal-close" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label for="input-books-csv" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Books Tab CSV URL</label>
+          <input id="input-books-csv" type="url" placeholder="https://docs.google.com/spreadsheets/d/.../pub?gid=...&single=true&output=csv" class="w-full text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600" />
+        </div>
+        <div>
+          <label for="input-toread-csv" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">To Read Tab CSV URL (optional)</label>
+          <input id="input-toread-csv" type="url" placeholder="https://docs.google.com/spreadsheets/d/.../pub?gid=...&single=true&output=csv" class="w-full text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-slate-300 dark:focus:ring-slate-600" />
+        </div>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button id="save-sync-btn" type="button" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white dark:bg-white dark:text-slate-900 hover:opacity-90 transition-opacity">
+            Save &amp; Sync Live
+          </button>
+          <button id="reset-sync-btn" type="button" class="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+            Use Built-in Snapshot
+          </button>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 p-4 text-xs space-y-2 text-slate-600 dark:text-slate-300">
+        <div class="font-bold text-slate-900 dark:text-white">How to make it permanent on GitHub Pages</div>
+        <ol class="list-decimal pl-4 space-y-1">
+          <li>In Google Sheets, open <strong>File &rarr; Share &rarr; Publish to web</strong>.</li>
+          <li>Select the <strong>Books</strong> tab, choose <strong>Comma-separated values (.csv)</strong>, and copy the link. Repeat for <strong>To Read</strong>.</li>
+          <li>Open this <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 font-mono">index.html</code> file and paste both links into <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 font-mono">BOOKS_CSV_URL</code> and <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 font-mono">TOREAD_CSV_URL</code> near the top of the script.</li>
+          <li>Upload <code class="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 font-mono">index.html</code> to a public GitHub repo and enable <strong>Settings &rarr; Pages &rarr; Deploy from main branch</strong>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. LIVE GOOGLE SHEETS CONFIG (Paste your published CSV URLs here!)
+    // =========================================================================
+    const BOOKS_CSV_URL = "";
+    const TOREAD_CSV_URL = "";
+
+    // =========================================================================
+    // 2. GROUNDED SNAPSHOT FROM fancy_book_tracker (Fallback & Instant Preview)
+    // =========================================================================
+    const DEFAULT_BOOKS = [
+      { title: "Eve", author: "Cat Bohannon", narrator: "", genre: "Nonfiction", published: 2023, format: "Audiobook", hours: 16, pages: null, startDate: "12/21/25", finishDate: "1/11/26", status: "Finished", rating: 3.00, tier: "B" },
+      { title: "House of Leaves", author: "Mark Z. Danielewski", narrator: "", genre: "Horror", published: 1998, format: "Book", hours: null, pages: 709, startDate: "12/29/25", finishDate: "1/4/26", status: "Finished", rating: 4.75, tier: "A" },
+      { title: "Children of Dune", author: "Frank Herbert", narrator: "", genre: "Fantasy", published: 1976, format: "Book", hours: null, pages: 609, startDate: "1/4/26", finishDate: "2/22/26", status: "Finished", rating: 5.00, tier: "S" },
+      { title: "Blood Music", author: "Greg Bear", narrator: "", genre: "Science Fiction", published: 1985, format: "Ebook", hours: null, pages: 344, startDate: "1/4/26", finishDate: "1/21/26", status: "Finished", rating: 4.00, tier: "A" },
+      { title: "Sunrise on the Reaping", author: "Suzanne Collins", narrator: "", genre: "Fiction", published: 2025, format: "Audiobook", hours: 13, pages: null, startDate: "1/7/26", finishDate: "1/21/26", status: "Finished", rating: 2.00, tier: "C" },
+      { title: "Moonwalking with Einstein", author: "Joshua Foer", narrator: "Mike Chamberlain", genre: "Nonfiction", published: 2000, format: "Audiobook", hours: 10, pages: null, startDate: "1/21/26", finishDate: "2/4/26", status: "Finished", rating: 3.00, tier: "B" },
+      { title: "The Devils", author: "Joe Abercrombie", narrator: "", genre: "Fantasy", published: 2025, format: "Ebook", hours: null, pages: 547, startDate: "1/30/26", finishDate: "3/13/26", status: "Finished", rating: 3.50, tier: "B" },
+      { title: "The Curse of Lono", author: "Hunter S. Thompson", narrator: "", genre: "Biography", published: 1983, format: "Audiobook", hours: 5, pages: null, startDate: "2/11/26", finishDate: "2/22/26", status: "Finished", rating: 3.50, tier: "B" },
+      { title: "All Quiet On The Western Front", author: "Erich Maria Remarque", narrator: "", genre: "Historical Fiction", published: 1956, format: "Audiobook", hours: 7, pages: null, startDate: "2/22/26", finishDate: "3/7/26", status: "Finished", rating: 2.00, tier: "D" },
+      { title: "Don Quixote", author: "Miguel de Cervantes", narrator: "", genre: "Fiction", published: 1605, format: "Audiobook", hours: 40, pages: null, startDate: "3/13", finishDate: "3/31/26", status: "Finished", rating: 3.50, tier: "B" },
+      { title: "Starfish", author: "Peter Watts", narrator: "", genre: "Science Fiction", published: 1999, format: "Ebook", hours: null, pages: 384, startDate: "3/13/26", finishDate: "3/31/26", status: "Finished", rating: 4.50, tier: "A" },
+      { title: "True Grit", author: "Charles Portis", narrator: "", genre: "Historical Fiction", published: 1968, format: "Audiobook", hours: 6, pages: null, startDate: "3/31/26", finishDate: "4/12/26", status: "Finished", rating: 2.50, tier: "C" },
+      { title: "Maelstrom", author: "Peter Watts", narrator: "", genre: "Science Fiction", published: 2001, format: "Ebook", hours: null, pages: 384, startDate: "3/31/26", finishDate: "4/12/26", status: "Finished", rating: 4.00, tier: "A" },
+      { title: "David Copperfield", author: "Charles Dickens", narrator: "", genre: "Fiction", published: 1800, format: "Ebook", hours: null, pages: 882, startDate: "04/11/26", finishDate: "6/23/2026", status: "Finished", rating: 4.50, tier: "A" },
+      { title: "Stories of Your Life and Others", author: "Ted Chiang", narrator: "", genre: "Science Fiction", published: 2002, format: "Ebook", hours: null, pages: 317, startDate: "4/15/26", finishDate: "09/02/2026", status: "Finished", rating: 4.75, tier: "A" },
+      { title: "Parasite Rex", author: "Carl Zimmer", narrator: "", genre: "Nonfiction", published: 2000, format: "Audiobook", hours: 10, pages: null, startDate: "4/22/26", finishDate: "5/22/2026", status: "Finished", rating: 3.50, tier: "B" },
+      { title: "Everything is Tuberculosis", author: "John Green", narrator: "John Green", genre: "Nonfiction", published: 2025, format: "Audiobook", hours: 6, pages: null, startDate: "5/2/26", finishDate: "5/10/26", status: "Finished", rating: 4.00, tier: "B" },
+      { title: "The Waste Lands", author: "Stephen King", narrator: "", genre: "Fantasy", published: 1991, format: "Audiobook", hours: 18, pages: null, startDate: "5/22/26", finishDate: "6/18/26", status: "Finished", rating: 4.50, tier: "A" },
+      { title: "Behemoth-beta max", author: "Peter Watts", narrator: "", genre: "Science Fiction", published: 2004, format: "Ebook", hours: null, pages: 300, startDate: "6/23/26", finishDate: "7/4/2026", status: "Finished", rating: 4.00, tier: "A" },
+      { title: "Behemoth: Seppuku", author: "Peter Watts", narrator: "", genre: "Science Fiction", published: 2004, format: "Ebook", hours: null, pages: 303, startDate: "7/4/2026", finishDate: "7/12/2026", status: "Finished", rating: 4.75, tier: "S" },
+      { title: "Pale Fire", author: "Vladimir Nabokov", narrator: "", genre: "Fiction", published: 1945, format: "Book", hours: null, pages: 200, startDate: "7/12/2026", finishDate: "8/2/2026", status: "Finished", rating: 1.50, tier: "D" },
+      { title: "Град обреченный", author: "Strugatsky", narrator: "", genre: "Fantasy", published: 1972, format: "Ebook", hours: null, pages: 482, startDate: "7/14/2026", finishDate: "9/17/26", status: "Finished", rating: 4.00, tier: "A" },
+      { title: "the anthropocene reviewed", author: "John Green", narrator: "John Green", genre: "Nonfiction", published: 2019, format: "Audiobook", hours: 11, pages: null, startDate: "7/23/26", finishDate: "7/28/26", status: "Finished", rating: 4.25, tier: "A" },
+      { title: "the killer across the table", author: "John E. Douglas, Mark Olshaker", narrator: "", genre: "Nonfiction", published: 2019, format: "Audiobook", hours: 11, pages: null, startDate: "7/28/26", finishDate: "8/9/26", status: "Finished", rating: 4.50, tier: "A" },
+      { title: "heroes", author: "Stephen Fry", narrator: "", genre: "Fiction", published: 2018, format: "Audiobook", hours: 15, pages: null, startDate: "8/8/26", finishDate: "9/17/26", status: "Finished", rating: 4.00, tier: "B" },
+      { title: "the conspiracy against the human race", author: "Thomas Ligotti", narrator: "", genre: "Horror", published: 2010, format: "Ebook", hours: null, pages: 246, startDate: "9/15/26", finishDate: "DNF", status: "DNF", rating: null, tier: "" },
+      { title: "the illustrated man", author: "Ray Bradbury", narrator: "", genre: "Fantasy", published: 1951, format: "Book", hours: null, pages: null, startDate: "9/17/26", finishDate: "10/23/2026", status: "Finished", rating: 4.00, tier: "A" },
+      { title: "slewfoot", author: "Brom", narrator: "", genre: "Fantasy", published: 2021, format: "Ebook", hours: null, pages: 320, startDate: "9/17/26", finishDate: "10/07/26", status: "Finished", rating: 3.50, tier: "B" },
+      { title: "1491", author: "Charles C. Mann", narrator: "", genre: "nonfiction", published: 2005, format: "Audiobook", hours: null, pages: null, startDate: "09/20/26", finishDate: "10/09/26", status: "Finished", rating: 2.00, tier: "C" },
+      { title: "berserk", author: "Cartoch Arts", narrator: "", genre: "", published: 2020, format: "Ebook", hours: null, pages: null, startDate: "9/26/26", finishDate: "", status: "Reading", rating: null, tier: "" },
+      { title: "diaspora", author: "Greg Egan", narrator: "", genre: "Science Fiction", published: 1997, format: "Ebook", hours: null, pages: 352, startDate: "10/01/26", finishDate: "10/28/2026", status: "Finished", rating: 2.00, tier: "D" },
+      { title: "under the banner of heaven", author: "jon krakauer", narrator: "", genre: "nonfiction", published: null, format: "Audiobook", hours: 12, pages: null, startDate: "10/09/26", finishDate: "10/25/2026", status: "Finished", rating: 3.75, tier: "B" },
+      { title: "the starving saints", author: "caitlyn starling", narrator: "", genre: "Fantasy", published: 2025, format: "Ebook", hours: null, pages: 352, startDate: "10/24/26", finishDate: "11/14/2026", status: "Finished", rating: 3.75, tier: "B" },
+      { title: "A Quantum Life", author: "Hakeem Oluseyi, Joshua Horwitz", narrator: "", genre: "Biography", published: 2021, format: "Audiobook", hours: 10, pages: null, startDate: "10/25/2026", finishDate: "11/04/2026", status: "Finished", rating: 3.75, tier: "B" },
+      { title: "swann's way", author: "marcel proust", narrator: "", genre: "Fiction", published: 1913, format: "Ebook", hours: null, pages: 460, startDate: "10/27/2026", finishDate: "", status: "Reading", rating: null, tier: "" },
+      { title: "The Wager", author: "David Grann", narrator: "", genre: "Nonfiction", published: 2023, format: "Audiobook", hours: 8, pages: null, startDate: "11/04/2026", finishDate: "11/14/2026", status: "Finished", rating: 3.75, tier: "" },
+      { title: "Chip War", author: "Chris Miller, Chris Miller", narrator: "", genre: "Nonfiction", published: 2022, format: "Audiobook", hours: 12, pages: null, startDate: "11/14/2026", finishDate: "", status: "Reading", rating: null, tier: "" },
+      { title: "upgraded", author: "Madeline Ashby, Elizabeth Bear, Tobias S. Buckell, Greg Egan, Peter Watts, Robert Reed", narrator: "", genre: "Science Fiction", published: 2014, format: "Book", hours: null, pages: 368, startDate: "11/14/2026", finishDate: "", status: "Reading", rating: null, tier: "" }
+    ];
+
+    const DEFAULT_TOREAD = [
+      "Whale", "The Blind Owl", "Pale Fire", "Diaspora", "the city and the city",
+      "discworld", "a gentleman in moscow", "the black company", "book of the new sun",
+      "the starving saints", "the white guard", "left hand of darkness",
+      "huckleberry finn", "my year of wonders", "a solar punk book", "the dispossessed"
+    ];
+
+    // =========================================================================
+    // 3. STATE & CONSTANTS
+    // =========================================================================
+    const state = {
+      activeTab: 'overview',
+      books: [],
+      toRead: [],
+      paceMetric: 'books',
+      yearRange: 'modern',
+      tierGenre: 'all',
+      tierFormat: 'all',
+      logSearch: '',
+      logStatus: 'all',
+      logGenre: 'all',
+      logFormat: 'all',
+      logTier: 'all',
+      logSort: 'recent',
+      toReadSearch: '',
+      charts: {},
+      coverCache: {},
+      isLiveSynced: false,
+    };
+
+    const TIERS = [
+      { key: 'S', label: 'S', bg: '#FF6B6B', text: '#FFFFFF', desc: 'All-time favorites' },
+      { key: 'A', label: 'A', bg: '#FF9F43', text: '#FFFFFF', desc: 'Loved it' },
+      { key: 'B', label: 'B', bg: '#FECA57', text: '#1E293B', desc: 'Solid read' },
+      { key: 'C', label: 'C', bg: '#1DD1A1', text: '#FFFFFF', desc: 'Mixed feelings' },
+      { key: 'D', label: 'D', bg: '#576574', text: '#FFFFFF', desc: 'Not for me' },
+    ];
+
+    const GENRE_COLORS = {
+      'Science Fiction': '#3B82F6',
+      'Fantasy': '#8B5CF6',
+      'Nonfiction': '#10B981',
+      'Fiction': '#F59E0B',
+      'Horror': '#EF4444',
+      'Biography': '#EC4899',
+      'Historical Fiction': '#14B8A6',
+      'Uncategorized': '#94A3B8',
+    };
+
+    const COVER_PALETTES = [
+      ['#1E3A8A', '#3B82F6'],
+      ['#581C87', '#9333EA'],
+      ['#065F46', '#10B981'],
+      ['#9A3412', '#EA580C'],
+      ['#881337', '#E11D48'],
+      ['#155E75', '#06B6D4'],
+      ['#334155', '#64748B'],
+      ['#713F12', '#CA8A04'],
+    ];
+
+    // =========================================================================
+    // 4. HELPERS (Safe Storage, Normalization, Date Parsing, CSV Parser)
+    // =========================================================================
+    function safeGet(key, fallback = null) {
+      try {
+        const val = localStorage.getItem(key);
+        return val !== null ? val : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeSet(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch (e) {
+        // Ignore storage quota or sandbox restrictions
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function titleCaseClean(str) {
+      const s = String(str || '').trim();
+      if (!s) return '';
+      // Preserve intentional capitalization or non-Latin titles like Град обреченный
+      if (s !== s.toLowerCase()) return s;
+      const minor = new Set(['a', 'an', 'the', 'and', 'but', 'or', 'for', 'nor', 'on', 'at', 'to', 'from', 'by', 'of', 'in', 'with']);
+      return s.split(' ').map((word, idx) => {
+        if (idx > 0 && minor.has(word)) return word;
+        return word.charAt(0).toUpperCase() + word.slice(1);
+      }).join(' ');
+    }
+
+    function normalizeGenre(g) {
+      const clean = String(g || '').trim();
+      if (!clean) return 'Uncategorized';
+      if (clean.toLowerCase() === 'nonfiction') return 'Nonfiction';
+      return clean.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    }
+
+    function normalizeBook(raw, idx) {
+      const ratingNum = raw.rating !== null && raw.rating !== '' && !isNaN(Number(raw.rating)) ? Number(raw.rating) : null;
+      const pagesNum = raw.pages !== null && raw.pages !== '' && !isNaN(Number(raw.pages)) ? Number(raw.pages) : null;
+      const hoursNum = raw.hours !== null && raw.hours !== '' && !isNaN(Number(raw.hours)) ? Number(raw.hours) : null;
+      const pubNum = raw.published !== null && raw.published !== '' && !isNaN(Number(raw.published)) ? Number(raw.published) : null;
+
+      return {
+        id: idx,
+        title: titleCaseClean(raw.title || 'Untitled'),
+        rawTitle: String(raw.title || '').trim(),
+        author: titleCaseClean(raw.author || 'Unknown Author'),
+        narrator: titleCaseClean(raw.narrator || ''),
+        genre: normalizeGenre(raw.genre),
+        published: pubNum,
+        format: String(raw.format || 'Book').trim() || 'Book',
+        hours: hoursNum,
+        pages: pagesNum,
+        startDate: String(raw.startDate || '').trim(),
+        finishDate: String(raw.finishDate || '').trim(),
+        status: String(raw.status || 'Finished').trim() || 'Finished',
+        rating: ratingNum,
+        tier: String(raw.tier || '').trim().toUpperCase(),
+      };
+    }
+
+    function parseSheetDate(dateStr) {
+      const s = String(dateStr || '').trim();
+      if (!s || s.toUpperCase() === 'DNF') return null;
+      const parts = s.split('/');
+      if (parts.length < 2) return null;
+      const m = parseInt(parts[0], 10);
+      const d = parseInt(parts[1], 10);
+      let y = parts[2] ? parseInt(parts[2], 10) : 2026;
+      if (y < 100) y += 2000;
+      if (isNaN(m) || isNaN(d) || isNaN(y)) return null;
+      return new Date(y, m - 1, d);
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            field += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            field += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            row.push(field);
+            field = '';
+          } else if (ch === '\n' || ch === '\r') {
+            if (ch === '\r' && next === '\n') i++;
+            row.push(field);
+            if (row.some(cell => cell.trim() !== '')) rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += ch;
+          }
+        }
+      }
+      if (field.length > 0 || row.length > 0) {
+        row.push(field);
+        if (row.some(cell => cell.trim() !== '')) rows.push(row);
+      }
+      return rows;
+    }
+
+    function csvRowsToBooks(rows) {
+      if (!rows.length) return [];
+      const headers = rows[0].map(h => h.trim().toLowerCase());
+      const col = name => headers.indexOf(name);
+      const books = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i];
+        const title = (r[col('title')] || '').trim();
+        if (!title) continue;
+        books.push(normalizeBook({
+          title,
+          author: r[col('author')] || '',
+          narrator: r[col('narrator')] || '',
+          genre: r[col('genre')] || '',
+          published: r[col('published')] || '',
+          format: r[col('format')] || '',
+          hours: r[col('hours')] || '',
+          pages: r[col('pages')] || '',
+          startDate: r[col('start date')] || '',
+          finishDate: r[col('finish date')] || '',
+          status: r[col('status')] || '',
+          rating: r[col('rating')] || '',
+          tier: r[col('tier')] || '',
+        }, books.length));
+      }
+      return books;
+    }
+
+    function hashString(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) {
+        h = ((h << 5) - h) + str.charCodeAt(i);
+        h |= 0;
+      }
+      return Math.abs(h);
+    }
+
+    function getCoverGradient(title) {
+      const [c1, c2] = COVER_PALETTES[hashString(title) % COVER_PALETTES.length];
+      return `linear-gradient(145deg, ${c1}, ${c2})`;
+    }
+
+    function getTierBadgeHtml(tier) {
+      const t = TIERS.find(x => x.key === tier);
+      if (!t) return '<span class="text-xs text-slate-400">—</span>';
+      return `<span class="inline-flex items-center justify-center w-6 h-6 rounded-md text-xs font-extrabold shadow-sm" style="background:${t.bg};color:${t.text}">${t.key}</span>`;
+    }
+
+    function getStatusBadgeHtml(status) {
+      if (status === 'Finished') return '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">Finished</span>';
+      if (status === 'Reading') return '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">Reading</span>';
+      return '<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">DNF</span>';
+    }
+
+    // =========================================================================
+    // 5. OPEN LIBRARY COVER FETCHER (Public CORS API + Local Cache + Fallback)
+    // =========================================================================
+    function loadCoverCache() {
+      try {
+        const raw = safeGet('bt_cover_cache_v1');
+        if (raw) state.coverCache = JSON.parse(raw);
+      } catch (e) {
+        state.coverCache = {};
+      }
+    }
+
+    function saveCoverCache() {
+      try {
+        safeSet('bt_cover_cache_v1', JSON.stringify(state.coverCache));
+      } catch (e) {
+        // Ignore
+      }
+    }
+
+    function coverKey(title, author) {
+      return `${(title || '').toLowerCase().trim()}|${(author || '').toLowerCase().trim()}`;
+    }
+
+    function buildCoverElement(title, author, sizeClass = 'w-16 h-24', textClass = 'text-[10px]') {
+      const key = coverKey(title, author);
+      const cachedUrl = state.coverCache[key];
+      const safeTitle = escapeHtml(title);
+      const safeAuthor = escapeHtml(author || '');
+      const grad = getCoverGradient(title);
+
+      if (cachedUrl && cachedUrl !== 'NONE') {
+        return `
+          <div class="${sizeClass} rounded-lg overflow-hidden shadow-sm shrink-0 relative bg-slate-200 dark:bg-slate-800" data-cover-key="${escapeHtml(key)}">
+            <img src="${escapeHtml(cachedUrl)}" alt="${safeTitle}" loading="lazy" class="w-full h-full object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+            <div class="book-cover-fallback w-full h-full hidden" style="background:${grad}">
+              <div class="${textClass} font-bold leading-tight line-clamp-3 pl-1">${safeTitle}</div>
+              <div class="text-[9px] opacity-80 truncate pl-1">${safeAuthor}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="${sizeClass} rounded-lg overflow-hidden shadow-sm shrink-0 relative" data-cover-key="${escapeHtml(key)}">
+          <div class="book-cover-fallback w-full h-full" style="background:${grad}">
+            <div class="${textClass} font-bold leading-tight line-clamp-3 pl-1">${safeTitle}</div>
+            <div class="text-[9px] opacity-80 truncate pl-1">${safeAuthor}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    async function fetchMissingCovers(items) {
+      const queue = items.filter(it => {
+        const k = coverKey(it.title, it.author);
+        return state.coverCache[k] === undefined;
+      });
+      if (!queue.length) return;
+
+      // Batch gently (up to 4 concurrent) so Open Library stays happy
+      const concurrency = 4;
+      let idx = 0;
+
+      async function worker() {
+        while (idx < queue.length) {
+          const item = queue[idx++];
+          const key = coverKey(item.title, item.author);
+          try {
+            const firstAuthor = (item.author || '').split(',')[0].trim();
+            const q = new URLSearchParams({ title: item.title, limit: '1' });
+            if (firstAuthor) q.set('author', firstAuthor);
+            const resp = await fetch(`https://openlibrary.org/search.json?${q.toString()}`);
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const data = await resp.json();
+            const coverId = data.docs && data.docs[0] && data.docs[0].cover_i;
+            if (coverId) {
+              const url = `https://covers.openlibrary.org/b/id/${coverId}-M.jpg`;
+              state.coverCache[key] = url;
+              updateDomCoversForKey(key, url, item.title, item.author);
+            } else {
+              state.coverCache[key] = 'NONE';
+            }
+          } catch (e) {
+            // Silently keep gradient fallback if offline or blocked
+            state.coverCache[key] = 'NONE';
+          }
+          saveCoverCache();
+        }
+      }
+
+      await Promise.all(Array.from({ length: concurrency }, worker));
+    }
+
+    function updateDomCoversForKey(key, url, title, author) {
+      const nodes = document.querySelectorAll(`[data-cover-key="${CSS.escape(key)}"]`);
+      nodes.forEach(node => {
+        const safeTitle = escapeHtml(title);
+        const safeAuthor = escapeHtml(author || '');
+        const grad = getCoverGradient(title);
+        node.innerHTML = `
+          <img src="${escapeHtml(url)}" alt="${safeTitle}" loading="lazy" class="w-full h-full object-cover" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+          <div class="book-cover-fallback w-full h-full hidden" style="background:${grad}">
+            <div class="text-[10px] font-bold leading-tight line-clamp-3 pl-1">${safeTitle}</div>
+            <div class="text-[9px] opacity-80 truncate pl-1">${safeAuthor}</div>
+          </div>
+        `;
+      });
+    }
+
+    // =========================================================================
+    // 6. DATA LOADING (Live CSV or Built-in Snapshot)
+    // =========================================================================
+    function showBanner(message, tone = 'info') {
+      const el = document.getElementById('status-banner');
+      el.classList.remove('hidden', 'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'dark:bg-emerald-500/10', 'dark:border-emerald-500/30', 'dark:text-emerald-300', 'bg-amber-50', 'border-amber-200', 'text-amber-800', 'dark:bg-amber-500/10', 'dark:border-amber-500/30', 'dark:text-amber-300');
+      if (tone === 'success') {
+        el.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'dark:bg-emerald-500/10', 'dark:border-emerald-500/30', 'dark:text-emerald-300');
+      } else {
+        el.classList.add('bg-amber-50', 'border-amber-200', 'text-amber-800', 'dark:bg-amber-500/10', 'dark:border-amber-500/30', 'dark:text-amber-300');
+      }
+      el.innerHTML = `<span>${escapeHtml(message)}</span><button type="button" id="banner-close-btn" class="text-xs font-bold underline shrink-0">Dismiss</button>`;
+      document.getElementById('banner-close-btn').addEventListener('click', () => el.classList.add('hidden'));
+    }
+
+    async function loadData() {
+      const savedBooksUrl = safeGet('bt_books_csv_url', '') || BOOKS_CSV_URL;
+      const savedToReadUrl = safeGet('bt_toread_csv_url', '') || TOREAD_CSV_URL;
+
+      document.getElementById('input-books-csv').value = savedBooksUrl;
+      document.getElementById('input-toread-csv').value = savedToReadUrl;
+
+      // Always initialize with built-in grounded snapshot first so UI is never blank
+      state.books = DEFAULT_BOOKS.map((b, i) => normalizeBook(b, i));
+      state.toRead = DEFAULT_TOREAD.map(t => titleCaseClean(t));
+      state.isLiveSynced = false;
+
+      if (savedBooksUrl) {
+        try {
+          const resp = await fetch(savedBooksUrl);
+          if (!resp.ok) throw new Error('Could not fetch Books CSV');
+          const text = await resp.text();
+          const parsed = csvRowsToBooks(parseCSV(text));
+          if (parsed.length > 0) {
+            state.books = parsed;
+            state.isLiveSynced = true;
+          }
+          if (savedToReadUrl) {
+            const resp2 = await fetch(savedToReadUrl);
+            if (resp2.ok) {
+              const rows2 = parseCSV(await resp2.text());
+              const list2 = rows2.map(r => (r[0] || '').trim()).filter(Boolean).map(titleCaseClean);
+              if (list2.length > 0) state.toRead = list2;
+            }
+          }
+          showBanner(`Synced ${state.books.length} books live from your Google Sheet.`, 'success');
+        } catch (err) {
+          showBanner('Could not reach the Google Sheet CSV URL—showing your built-in snapshot instead.', 'warn');
+        }
+      }
+
+      populateGenreDropdowns();
+      renderAll();
+
+      // Kick off background Open Library cover fetch
+      const coverTargets = [
+        ...state.books.map(b => ({ title: b.title, author: b.author })),
+        ...state.toRead.map(t => ({ title: t, author: '' })),
+      ];
+      fetchMissingCovers(coverTargets);
+    }
+
+    function populateGenreDropdowns() {
+      const genres = Array.from(new Set(state.books.map(b => b.genre))).sort();
+      ['tier-filter-genre', 'log-filter-genre'].forEach(id => {
+        const sel = document.getElementById(id);
+        const current = sel.value;
+        sel.innerHTML = '<option value="all">All Genres</option>' +
+          genres.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+        if (genres.includes(current)) sel.value = current;
+      });
+    }
+
+    // =========================================================================
+    // 7. RENDERING VIEWS
+    // =========================================================================
+    function renderAll() {
+      renderOverview();
+      renderTierList();
+      renderBookLog();
+      renderToRead();
+      if (state.activeTab === 'plots') {
+        renderPlots();
+      }
+      renderOverviewMiniChart();
+    }
+
+    function renderOverview() {
+      const total = state.books.length;
+      const finished = state.books.filter(b => b.status === 'Finished');
+      const reading = state.books.filter(b => b.status === 'Reading');
+      const dnf = state.books.filter(b => b.status === 'DNF');
+
+      const finishedPagesBooks = finished.filter(b => b.pages && b.pages > 0);
+      const totalPages = finishedPagesBooks.reduce((s, b) => s + b.pages, 0);
+      const avgPages = finishedPagesBooks.length ? Math.round(totalPages / finishedPagesBooks.length) : 0;
+
+      const audioBooks = finished.filter(b => b.hours && b.hours > 0);
+      const totalHours = audioBooks.reduce((s, b) => s + b.hours, 0);
+
+      const ratedBooks = state.books.filter(b => b.rating !== null);
+      const avgRating = ratedBooks.length ? (ratedBooks.reduce((s, b) => s + b.rating, 0) / ratedBooks.length) : 0;
+
+      document.getElementById('kpi-total').textContent = total.toLocaleString();
+      document.getElementById('kpi-finished-sub').textContent = `${finished.length} finished`;
+      document.getElementById('kpi-status-sub').textContent = `${reading.length} reading · ${dnf.length} DNF`;
+      document.getElementById('kpi-pages').textContent = totalPages.toLocaleString();
+      document.getElementById('kpi-pages-sub').textContent = `Avg ${avgPages.toLocaleString()} pages / finished book`;
+      document.getElementById('kpi-hours').textContent = totalHours.toLocaleString();
+      document.getElementById('kpi-hours-sub').textContent = `${audioBooks.length} audiobooks logged`;
+      document.getElementById('kpi-rating').textContent = avgRating.toFixed(2);
+      document.getElementById('kpi-rating-sub').textContent = `Across ${ratedBooks.length} rated books`;
+      document.getElementById('reading-count-badge').textContent = `${reading.length} active`;
+
+      // Currently Reading Cards
+      const readingEl = document.getElementById('overview-reading-grid');
+      if (!reading.length) {
+        readingEl.innerHTML = '<p class="text-sm text-slate-400 col-span-2">No books currently marked as Reading.</p>';
+      } else {
+        readingEl.innerHTML = reading.map(b => `
+          <button type="button" data-book-id="${b.id}" class="book-click-target text-left flex items-start gap-3.5 p-3 rounded-xl border border-slate-200/70 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition-colors">
+            ${buildCoverElement(b.title, b.author, 'w-14 h-20', 'text-[9px]')}
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-sm text-slate-900 dark:text-white leading-snug line-clamp-2">${escapeHtml(b.title)}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">${escapeHtml(b.author)}</div>
+              <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">${escapeHtml(b.format)}</span>
+                ${b.pages ? `<span class="text-[11px] text-slate-500 dark:text-slate-400">${b.pages} pp</span>` : ''}
+                ${b.hours ? `<span class="text-[11px] text-slate-500 dark:text-slate-400">${b.hours} hrs</span>` : ''}
+              </div>
+              ${b.startDate ? `<div class="text-[11px] text-slate-400 mt-1">Started ${escapeHtml(b.startDate)}</div>` : ''}
+            </div>
+          </button>
+        `).join('');
+      }
+
+      // Recent Finishes
+      const recent = [...finished]
+        .sort((a, b) => {
+          const da = parseSheetDate(a.finishDate);
+          const db = parseSheetDate(b.finishDate);
+          return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+        })
+        .slice(0, 6);
+
+      document.getElementById('overview-recent-list').innerHTML = recent.map(b => `
+        <button type="button" data-book-id="${b.id}" class="book-click-target w-full text-left py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 -mx-2 px-2 rounded-lg transition-colors">
+          <div class="flex items-center gap-3 min-w-0">
+            ${buildCoverElement(b.title, b.author, 'w-9 h-12', 'text-[7px]')}
+            <div class="min-w-0">
+              <div class="font-semibold text-sm text-slate-900 dark:text-white truncate">${escapeHtml(b.title)}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(b.author)} · ${escapeHtml(b.finishDate || '—')}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <span class="text-xs font-bold text-slate-700 dark:text-slate-200">${b.rating !== null ? '★ ' + b.rating.toFixed(2) : '—'}</span>
+            ${getTierBadgeHtml(b.tier)}
+          </div>
+        </button>
+      `).join('');
+
+      // S-Tier Standouts
+      const sTier = state.books.filter(b => b.tier === 'S');
+      document.getElementById('overview-stier-list').innerHTML = sTier.length
+        ? sTier.map(b => `
+          <button type="button" data-book-id="${b.id}" class="book-click-target w-full text-left flex items-center gap-3 p-2.5 rounded-xl bg-rose-50/60 dark:bg-rose-500/10 border border-rose-200/60 dark:border-rose-500/20 hover:bg-rose-100/60 dark:hover:bg-rose-500/15 transition-colors">
+            ${buildCoverElement(b.title, b.author, 'w-11 h-16', 'text-[8px]')}
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-sm text-slate-900 dark:text-white truncate">${escapeHtml(b.title)}</div>
+              <div class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(b.author)}</div>
+              <div class="text-xs font-bold text-rose-600 dark:text-rose-400 mt-1">★ ${b.rating !== null ? b.rating.toFixed(2) : '5.00'} · ${escapeHtml(b.genre)}</div>
+            </div>
+          </button>
+        `).join('')
+        : '<p class="text-xs text-slate-400">No S-tier books yet.</p>';
+
+      // Top Authors
+      const authorMap = new Map();
+      state.books.forEach(b => {
+        const key = b.author;
+        if (!authorMap.has(key)) authorMap.set(key, { author: key, count: 0, sum: 0, rated: 0 });
+        const entry = authorMap.get(key);
+        entry.count++;
+        if (b.rating !== null) { entry.sum += b.rating; entry.rated++; }
+      });
+      const topAuthors = Array.from(authorMap.values())
+        .sort((a, b) => b.count - a.count || (b.rated ? b.sum / b.rated : 0) - (a.rated ? a.sum / a.rated : 0))
+        .slice(0, 5);
+
+      document.getElementById('overview-authors-list').innerHTML = topAuthors.map(a => `
+        <div class="flex items-center justify-between text-xs">
+          <div class="truncate pr-2 font-medium text-slate-800 dark:text-slate-200">${escapeHtml(a.author)} <span class="text-slate-400">(${a.count})</span></div>
+          <span class="font-bold text-amber-600 dark:text-amber-400 shrink-0">${a.rated ? '★ ' + (a.sum / a.rated).toFixed(2) : '—'}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderTierList() {
+      const filtered = state.books.filter(b => {
+        if (state.tierGenre !== 'all' && b.genre !== state.tierGenre) return false;
+        if (state.tierFormat !== 'all' && b.format !== state.tierFormat) return false;
+        return true;
+      });
+
+      const boardEl = document.getElementById('tier-board');
+      boardEl.innerHTML = TIERS.map(t => {
+        const rowBooks = filtered
+          .filter(b => b.tier === t.key)
+          .sort((a, b) => (b.rating || 0) - (a.rating || 0));
+
+        return `
+          <div class="flex items-stretch rounded-xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-[#1C2029]">
+            <div class="w-16 sm:w-20 shrink-0 flex flex-col items-center justify-center p-2 select-none" style="background:${t.bg};color:${t.text}">
+              <span class="text-2xl sm:text-3xl font-extrabold leading-none">${t.label}</span>
+              <span class="text-[10px] font-semibold opacity-85 mt-1">${rowBooks.length}</span>
+            </div>
+            <div class="flex-1 p-2.5 sm:p-3 flex flex-wrap gap-2.5 items-center min-h-[108px]">
+              ${rowBooks.length ? rowBooks.map(b => `
+                <button type="button" data-book-id="${b.id}" class="tier-cover-wrap book-click-target tier-tooltip-trigger rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  ${buildCoverElement(b.title, b.author, 'w-[68px] h-[102px] sm:w-[74px] sm:h-[110px]', 'text-[10px]')}
+                </button>
+              `).join('') : '<span class="text-xs text-slate-400 italic px-2">No books match filters in this tier</span>'}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // Unranked / Reading / DNF
+      const unranked = filtered.filter(b => !TIERS.some(t => t.key === b.tier));
+      document.getElementById('tier-unranked-count').textContent = `${unranked.length} book${unranked.length === 1 ? '' : 's'}`;
+      document.getElementById('tier-unranked-row').innerHTML = unranked.length
+        ? unranked.map(b => `
+          <button type="button" data-book-id="${b.id}" class="tier-cover-wrap book-click-target tier-tooltip-trigger rounded-lg relative focus:outline-none focus:ring-2 focus:ring-blue-500">
+            ${buildCoverElement(b.title, b.author, 'w-[64px] h-[96px]', 'text-[9px]')}
+            <span class="absolute bottom-1 right-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-900/80 text-white">${escapeHtml(b.status)}</span>
+          </button>
+        `).join('')
+        : '<span class="text-xs text-slate-400">All matching books are ranked!</span>';
+    }
+
+    function renderBookLog() {
+      const q = state.logSearch.toLowerCase().trim();
+      let list = state.books.filter(b => {
+        if (state.logStatus !== 'all' && b.status !== state.logStatus) return false;
+        if (state.logGenre !== 'all' && b.genre !== state.logGenre) return false;
+        if (state.logFormat !== 'all' && b.format !== state.logFormat) return false;
+        if (state.logTier !== 'all' && b.tier !== state.logTier) return false;
+        if (q) {
+          const hay = `${b.title} ${b.author} ${b.genre} ${b.narrator}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      list.sort((a, b) => {
+        if (state.logSort === 'recent') {
+          const da = parseSheetDate(a.finishDate) || parseSheetDate(a.startDate);
+          const db = parseSheetDate(b.finishDate) || parseSheetDate(b.startDate);
+          return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
+        }
+        if (state.logSort === 'rating-desc') return (b.rating ?? -1) - (a.rating ?? -1);
+        if (state.logSort === 'rating-asc') return (a.rating ?? 99) - (b.rating ?? 99);
+        if (state.logSort === 'title-asc') return a.title.localeCompare(b.title);
+        if (state.logSort === 'year-desc') return (b.published ?? -9999) - (a.published ?? -9999);
+        if (state.logSort === 'year-asc') return (a.published ?? 9999) - (b.published ?? 9999);
+        if (state.logSort === 'length-desc') return (b.pages || (b.hours ? b.hours * 30 : 0)) - (a.pages || (a.hours ? a.hours * 30 : 0));
+        return 0;
+      });
+
+      document.getElementById('log-count-label').textContent = `Showing ${list.length} of ${state.books.length} books`;
+
+      const tbody = document.getElementById('log-table-body');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-sm text-slate-400">No books match your filters.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(b => `
+        <tr data-book-id="${b.id}" class="book-click-target cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+          <td class="py-3 pr-4">
+            <div class="flex items-center gap-3">
+              ${buildCoverElement(b.title, b.author, 'w-9 h-12', 'text-[7px]')}
+              <div class="min-w-0 max-w-[240px]">
+                <div class="font-semibold text-slate-900 dark:text-white truncate">${escapeHtml(b.title)}</div>
+                <div class="text-xs text-slate-500 dark:text-slate-400 truncate">${escapeHtml(b.author)}</div>
+              </div>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-xs font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">${escapeHtml(b.genre)}</td>
+          <td class="py-3 px-3 text-xs whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-medium">${escapeHtml(b.format)}</span>
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+            ${b.pages ? `${b.pages} pp` : (b.hours ? `${b.hours} hrs` : '—')}
+          </td>
+          <td class="py-3 px-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">${b.published || '—'}</td>
+          <td class="py-3 px-3 text-xs whitespace-nowrap">
+            ${b.status === 'Finished' ? `<span class="text-slate-600 dark:text-slate-300">${escapeHtml(b.finishDate || '—')}</span>` : getStatusBadgeHtml(b.status)}
+          </td>
+          <td class="py-3 px-3 text-xs font-bold whitespace-nowrap">
+            ${b.rating !== null ? `<span class="text-amber-600 dark:text-amber-400">★ ${b.rating.toFixed(2)}</span>` : '<span class="text-slate-400">—</span>'}
+          </td>
+          <td class="py-3 pl-3 text-right">${getTierBadgeHtml(b.tier)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderToRead() {
+      const q = state.toReadSearch.toLowerCase().trim();
+      const filtered = state.toRead.filter(t => !q || t.toLowerCase().includes(q));
+      document.getElementById('toread-count-label').textContent = `${filtered.length} book${filtered.length === 1 ? '' : 's'} on your To Read list`;
+
+      const grid = document.getElementById('toread-grid');
+      if (!filtered.length) {
+        grid.innerHTML = '<p class="col-span-full text-sm text-slate-400 py-8 text-center">No matching titles on your To Read shelf.</p>';
+        return;
+      }
+
+      grid.innerHTML = filtered.map(title => `
+        <div class="group rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 p-3 flex flex-col items-center text-center hover:border-slate-300 dark:hover:border-slate-600 transition-all">
+          ${buildCoverElement(title, '', 'w-24 h-36 sm:w-28 sm:h-40', 'text-[11px]')}
+          <div class="mt-3 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2">${escapeHtml(title)}</div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 8. CHARTS & PLOTS (Chart.js v4.4.1 — Reactive to Light/Dark Mode)
+    // =========================================================================
+    function getChartTheme() {
+      const dark = document.documentElement.classList.contains('dark');
+      return {
+        text: dark ? '#CBD5E1' : '#475569',
+        grid: dark ? 'rgba(148, 163, 184, 0.12)' : 'rgba(15, 23, 42, 0.07)',
+        tooltipBg: dark ? '#1E293B' : '#0F172A',
+      };
+    }
+
+    function destroyChart(key) {
+      if (state.charts[key]) {
+        state.charts[key].destroy();
+        delete state.charts[key];
+      }
+    }
+
+    function renderOverviewMiniChart() {
+      destroyChart('overviewMini');
+      const ctx = document.getElementById('chart-overview-mini');
+      if (!ctx) return;
+      const theme = getChartTheme();
+      const buckets = ['1.5', '2.0', '2.5', '3.0', '3.5', '3.75', '4.0', '4.25', '4.5', '4.75', '5.0'];
+      const counts = buckets.map(b => state.books.filter(bk => bk.rating !== null && Math.abs(bk.rating - parseFloat(b)) < 0.01).length);
+
+      state.charts.overviewMini = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: buckets,
+          datasets: [{
+            data: counts,
+            backgroundColor: '#3B82F6',
+            borderRadius: 6,
+            maxBarThickness: 22,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text, font: { size: 10 } } },
+            y: { beginAtZero: true, ticks: { stepSize: 2, color: theme.text, font: { size: 10 } }, grid: { color: theme.grid } }
+          }
+        }
+      });
+    }
+
+    function renderPlots() {
+      const theme = getChartTheme();
+
+      // 1. Rating Distribution (1.5 - 5.0)
+      destroyChart('ratings');
+      const ratingLabels = ['1.5', '2.0', '2.5', '3.0', '3.5', '3.75', '4.0', '4.25', '4.5', '4.75', '5.0'];
+      const ratingCounts = ratingLabels.map(lbl => state.books.filter(b => b.rating !== null && Math.abs(b.rating - parseFloat(lbl)) < 0.01).length);
+      const ratingColors = ratingLabels.map(lbl => {
+        const v = parseFloat(lbl);
+        if (v >= 4.75) return '#FF6B6B';
+        if (v >= 4.0) return '#FF9F43';
+        if (v >= 3.0) return '#FECA57';
+        if (v >= 2.0) return '#1DD1A1';
+        return '#64748B';
+      });
+      state.charts.ratings = new Chart(document.getElementById('chart-ratings'), {
+        type: 'bar',
+        data: {
+          labels: ratingLabels,
+          datasets: [{
+            label: 'Books',
+            data: ratingCounts,
+            backgroundColor: ratingColors,
+            borderRadius: 8,
+            maxBarThickness: 32,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: theme.tooltipBg, padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: theme.text }, grid: { color: theme.grid } }
+          }
+        }
+      });
+
+      // 2. Genres Read & Avg Rating by Genre
+      destroyChart('genres');
+      const genreStats = new Map();
+      state.books.forEach(b => {
+        if (b.genre === 'Uncategorized') return;
+        if (!genreStats.has(b.genre)) genreStats.set(b.genre, { genre: b.genre, count: 0, sum: 0, rated: 0 });
+        const g = genreStats.get(b.genre);
+        g.count++;
+        if (b.rating !== null) { g.sum += b.rating; g.rated++; }
+      });
+      const genreArr = Array.from(genreStats.values()).sort((a, b) => b.count - a.count);
+      state.charts.genres = new Chart(document.getElementById('chart-genres'), {
+        type: 'bar',
+        data: {
+          labels: genreArr.map(g => g.genre),
+          datasets: [
+            {
+              label: 'Books Read',
+              data: genreArr.map(g => g.count),
+              backgroundColor: 'rgba(59, 130, 246, 0.85)',
+              borderRadius: 6,
+              yAxisID: 'y',
+              order: 2,
+            },
+            {
+              label: 'Avg Rating',
+              data: genreArr.map(g => g.rated ? Number((g.sum / g.rated).toFixed(2)) : null),
+              type: 'line',
+              borderColor: '#F59E0B',
+              backgroundColor: '#F59E0B',
+              borderWidth: 2.5,
+              pointRadius: 5,
+              tension: 0.25,
+              yAxisID: 'y1',
+              order: 1,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: theme.text, boxWidth: 12 } },
+            tooltip: { backgroundColor: theme.tooltipBg, padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text, font: { size: 11 } } },
+            y: { beginAtZero: true, position: 'left', ticks: { stepSize: 2, color: theme.text }, grid: { color: theme.grid }, title: { display: true, text: 'Count', color: theme.text, font: { size: 11 } } },
+            y1: { min: 0, max: 5, position: 'right', ticks: { color: '#F59E0B' }, grid: { drawOnChartArea: false }, title: { display: true, text: 'Avg Rating', color: '#F59E0B', font: { size: 11 } } }
+          }
+        }
+      });
+
+      // 3. Reading Pace Over 2026
+      renderPaceChart();
+
+      // 4. Format Split
+      destroyChart('formats');
+      const fmtCounts = { Book: 0, Ebook: 0, Audiobook: 0 };
+      state.books.forEach(b => {
+        if (fmtCounts[b.format] !== undefined) fmtCounts[b.format]++;
+        else fmtCounts[b.format] = 1;
+      });
+      const fmtKeys = Object.keys(fmtCounts).filter(k => fmtCounts[k] > 0);
+      state.charts.formats = new Chart(document.getElementById('chart-formats'), {
+        type: 'doughnut',
+        data: {
+          labels: fmtKeys,
+          datasets: [{
+            data: fmtKeys.map(k => fmtCounts[k]),
+            backgroundColor: ['#3B82F6', '#8B5CF6', '#10B981', '#F59E0B'],
+            borderWidth: 0,
+            hoverOffset: 6,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '64%',
+          plugins: {
+            legend: { position: 'bottom', labels: { color: theme.text, padding: 16, usePointStyle: true } },
+            tooltip: {
+              backgroundColor: theme.tooltipBg,
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                  const pct = total ? Math.round((ctx.raw / total) * 100) : 0;
+                  return ` ${ctx.label}: ${ctx.raw} (${pct}%)`;
+                }
+              }
+            }
+          }
+        }
+      });
+
+      // 5. Page Length Distribution
+      destroyChart('pages');
+      const withPages = state.books.filter(b => b.pages && b.pages > 0);
+      const avgAllPages = withPages.length ? Math.round(withPages.reduce((s, b) => s + b.pages, 0) / withPages.length) : 0;
+      document.getElementById('avg-pages-pill').textContent = `Avg: ${avgAllPages} pp (${withPages.length} books)`;
+
+      const pageBins = [
+        { label: '< 250 pp', min: 0, max: 249 },
+        { label: '250–349 pp', min: 250, max: 349 },
+        { label: '350–449 pp', min: 350, max: 449 },
+        { label: '450–599 pp', min: 450, max: 599 },
+        { label: '600+ pp', min: 600, max: 99999 },
+      ];
+      state.charts.pages = new Chart(document.getElementById('chart-pages'), {
+        type: 'bar',
+        data: {
+          labels: pageBins.map(bin => bin.label),
+          datasets: [{
+            label: 'Books',
+            data: pageBins.map(bin => withPages.filter(b => b.pages >= bin.min && b.pages <= bin.max).length),
+            backgroundColor: '#8B5CF6',
+            borderRadius: 8,
+            maxBarThickness: 44,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: theme.tooltipBg, padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text } },
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: theme.text }, grid: { color: theme.grid } }
+          }
+        }
+      });
+
+      // 6. Publication Year vs. Rating by Genre
+      renderPubYearChart();
+    }
+
+    function renderPaceChart() {
+      destroyChart('pace');
+      const theme = getChartTheme();
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      const vals = Array(12).fill(0);
+
+      state.books.forEach(b => {
+        if (b.status !== 'Finished') return;
+        const d = parseSheetDate(b.finishDate);
+        if (!d || d.getFullYear() !== 2026) return;
+        const m = d.getMonth();
+        if (state.paceMetric === 'books') vals[m] += 1;
+        else if (state.paceMetric === 'pages') vals[m] += (b.pages || 0);
+        else if (state.paceMetric === 'hours') vals[m] += (b.hours || 0);
+      });
+
+      const meta = {
+        books: { label: 'Books Finished', color: '#10B981' },
+        pages: { label: 'Pages Read', color: '#3B82F6' },
+        hours: { label: 'Hours Listened', color: '#F59E0B' },
+      }[state.paceMetric];
+
+      document.querySelectorAll('.pace-btn').forEach(btn => {
+        const active = btn.dataset.pace === state.paceMetric;
+        btn.className = `pace-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+          active ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`;
+      });
+
+      state.charts.pace = new Chart(document.getElementById('chart-pace'), {
+        type: 'bar',
+        data: {
+          labels: months,
+          datasets: [{
+            label: meta.label,
+            data: vals,
+            backgroundColor: meta.color,
+            borderRadius: 6,
+            maxBarThickness: 28,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { backgroundColor: theme.tooltipBg, padding: 10, cornerRadius: 8 }
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: theme.text } },
+            y: { beginAtZero: true, ticks: { color: theme.text }, grid: { color: theme.grid } }
+          }
+        }
+      });
+    }
+
+    function renderPubYearChart() {
+      destroyChart('pubyear');
+      const theme = getChartTheme();
+      const minYear = state.yearRange === 'modern' ? 1900 : 1550;
+
+      document.querySelectorAll('.year-range-btn').forEach(btn => {
+        const active = btn.dataset.yearRange === state.yearRange;
+        btn.className = `year-range-btn px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+          active ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`;
+      });
+
+      const byGenre = new Map();
+      state.books.forEach(b => {
+        if (b.published === null || b.rating === null) return;
+        if (b.published < minYear) return;
+        if (!byGenre.has(b.genre)) byGenre.set(b.genre, []);
+        byGenre.get(b.genre).push({ x: b.published, y: b.rating, book: b });
+      });
+
+      const datasets = Array.from(byGenre.entries()).map(([genre, pts]) => ({
+        label: genre,
+        data: pts,
+        backgroundColor: GENRE_COLORS[genre] || '#64748B',
+        pointRadius: 6,
+        pointHoverRadius: 8,
+      }));
+
+      state.charts.pubyear = new Chart(document.getElementById('chart-pubyear'), {
+        type: 'scatter',
+        data: { datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { color: theme.text, usePointStyle: true, boxWidth: 8, font: { size: 11 } } },
+            tooltip: {
+              backgroundColor: theme.tooltipBg,
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (ctx) => {
+                  const bk = ctx.raw.book;
+                  return `${bk.title} (${bk.published}) — ★ ${bk.rating.toFixed(2)} [${bk.genre}]`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              ticks: { color: theme.text, callback: v => String(v) },
+              grid: { color: theme.grid },
+              title: { display: true, text: 'Publication Year', color: theme.text, font: { size: 11 } }
+            },
+            y: {
+              min: 1,
+              max: 5.25,
+              ticks: { stepSize: 0.5, color: theme.text },
+              grid: { color: theme.grid },
+              title: { display: true, text: 'Rating', color: theme.text, font: { size: 11 } }
+            }
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 9. INTERACTION HANDLERS (Tabs, Modals, Tooltips, Theme, Filters)
+    // =========================================================================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.view-section').forEach(sec => {
+        sec.classList.toggle('hidden', sec.id !== `view-${tabName}`);
+      });
+
+      document.querySelectorAll('.nav-tab, .nav-tab-mobile').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        if (active) {
+          btn.classList.add('bg-white', 'dark:bg-slate-900', 'text-slate-900', 'dark:text-white', 'shadow-sm');
+          btn.classList.remove('text-slate-500', 'dark:text-slate-400', 'hover:text-slate-900', 'dark:hover:text-white');
+        } else {
+          btn.classList.remove('bg-white', 'dark:bg-slate-900', 'text-slate-900', 'dark:text-white', 'shadow-sm');
+          btn.classList.add('text-slate-500', 'dark:text-slate-400', 'hover:text-slate-900', 'dark:hover:text-white');
+        }
+      });
+
+      if (tabName === 'plots') {
+        requestAnimationFrame(() => renderPlots());
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openBookModal(bookId) {
+      const b = state.books.find(x => x.id === Number(bookId));
+      if (!b) return;
+      const modal = document.getElementById('book-modal');
+      document.getElementById('book-modal-body').innerHTML = `
+        <div class="flex items-start gap-4">
+          ${buildCoverElement(b.title, b.author, 'w-24 h-36', 'text-xs')}
+          <div class="min-w-0 flex-1 pr-6">
+            <div class="flex items-center gap-2 mb-1">
+              ${getStatusBadgeHtml(b.status)}
+              ${b.tier ? getTierBadgeHtml(b.tier) : ''}
+            </div>
+            <h3 class="text-lg font-extrabold text-slate-900 dark:text-white leading-snug">${escapeHtml(b.title)}</h3>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">${escapeHtml(b.author)}</p>
+            ${b.narrator ? `<p class="text-xs text-slate-400 mt-0.5">Narrated by ${escapeHtml(b.narrator)}</p>` : ''}
+            ${b.rating !== null ? `<div class="mt-2.5 text-base font-extrabold text-amber-500">★ ${b.rating.toFixed(2)} <span class="text-xs font-medium text-slate-400">/ 5.00</span></div>` : ''}
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="text-slate-400">Genre</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeHtml(b.genre)}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="text-slate-400">Format &amp; Length</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeHtml(b.format)}${b.pages ? ` · ${b.pages} pp` : (b.hours ? ` · ${b.hours} hrs` : '')}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="text-slate-400">Published</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${b.published || '—'}</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+            <div class="text-slate-400">Dates Read</div>
+            <div class="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">${escapeHtml(b.startDate || '—')} &rarr; ${escapeHtml(b.finishDate || 'In progress')}</div>
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeBookModal() {
+      const modal = document.getElementById('book-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      html.classList.toggle('light', !isDark);
+      safeSet('bt_theme', isDark ? 'dark' : 'light');
+      renderOverviewMiniChart();
+      if (state.activeTab === 'plots') renderPlots();
+    }
+
+    function initTheme() {
+      const saved = safeGet('bt_theme', 'light');
+      if (saved === 'dark') {
+        document.documentElement.classList.add('dark');
+        document.documentElement.classList.remove('light');
+      }
+    }
+
+    // =========================================================================
+    // 10. EVENT WIRING
+    // =========================================================================
+    document.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadCoverCache();
+
+      // Nav tabs
+      document.querySelectorAll('.nav-tab, .nav-tab-mobile').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+      document.getElementById('brand-home-btn').addEventListener('click', () => switchTab('overview'));
+
+      // Jump links inside overview
+      document.querySelectorAll('[data-jump-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab));
+      });
+
+      // Theme toggle
+      document.getElementById('theme-toggle-btn').addEventListener('click', toggleTheme);
+
+      // Global search -> jump to Book Log
+      document.getElementById('global-search').addEventListener('input', (e) => {
+        state.logSearch = e.target.value;
+        document.getElementById('log-search').value = e.target.value;
+        if (state.activeTab !== 'log' && e.target.value.trim().length > 0) {
+          switchTab('log');
+        }
+        renderBookLog();
+      });
+
+      // Tier filters
+      document.getElementById('tier-filter-genre').addEventListener('change', (e) => {
+        state.tierGenre = e.target.value;
+        renderTierList();
+      });
+      document.getElementById('tier-filter-format').addEventListener('change', (e) => {
+        state.tierFormat = e.target.value;
+        renderTierList();
+      });
+
+      // Plots toggles
+      document.querySelectorAll('.pace-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.paceMetric = btn.dataset.pace;
+          renderPaceChart();
+        });
+      });
+      document.querySelectorAll('.year-range-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.yearRange = btn.dataset.yearRange;
+          renderPubYearChart();
+        });
+      });
+
+      // Book log filters
+      document.getElementById('log-search').addEventListener('input', e => { state.logSearch = e.target.value; renderBookLog(); });
+      document.getElementById('log-filter-status').addEventListener('change', e => { state.logStatus = e.target.value; renderBookLog(); });
+      document.getElementById('log-filter-genre').addEventListener('change', e => { state.logGenre = e.target.value; renderBookLog(); });
+      document.getElementById('log-filter-format').addEventListener('change', e => { state.logFormat = e.target.value; renderBookLog(); });
+      document.getElementById('log-filter-tier').addEventListener('change', e => { state.logTier = e.target.value; renderBookLog(); });
+      document.getElementById('log-sort').addEventListener('change', e => { state.logSort = e.target.value; renderBookLog(); });
+
+      // To Read controls
+      document.getElementById('toread-search').addEventListener('input', e => { state.toReadSearch = e.target.value; renderToRead(); });
+      document.getElementById('random-toread-btn').addEventListener('click', () => {
+        if (!state.toRead.length) return;
+        const pick = state.toRead[Math.floor(Math.random() * state.toRead.length)];
+        document.getElementById('random-pick-title').textContent = pick;
+        document.getElementById('random-pick-banner').classList.remove('hidden');
+      });
+      document.getElementById('random-pick-dismiss').addEventListener('click', () => {
+        document.getElementById('random-pick-banner').classList.add('hidden');
+      });
+
+      // Delegated click for book cards/rows -> detail modal
+      document.body.addEventListener('click', (e) => {
+        const target = e.target.closest('.book-click-target');
+        if (target && target.dataset.bookId !== undefined) {
+          openBookModal(target.dataset.bookId);
+        }
+      });
+
+      // Delegated hover tooltip for Tier List covers
+      const tooltip = document.getElementById('floating-tooltip');
+      document.body.addEventListener('mouseover', (e) => {
+        const trigger = e.target.closest('.tier-tooltip-trigger');
+        if (!trigger) return;
+        const b = state.books.find(x => x.id === Number(trigger.dataset.bookId));
+        if (!b) return;
+        document.getElementById('tt-title').textContent = b.title;
+        document.getElementById('tt-author').textContent = b.author;
+        document.getElementById('tt-meta').innerHTML = `
+          ${b.rating !== null ? `<span class="font-bold text-amber-400">★ ${b.rating.toFixed(2)}</span>` : `<span class="text-slate-400">${escapeHtml(b.status)}</span>`}
+          <span class="text-slate-400">·</span>
+          <span>${escapeHtml(b.genre)}</span>
+          <span class="text-slate-400">·</span>
+          <span>${escapeHtml(b.format)}${b.pages ? ` (${b.pages}p)` : (b.hours ? ` (${b.hours}h)` : '')}</span>
+          ${b.published ? `<span class="text-slate-400">· ${b.published}</span>` : ''}
+        `;
+        tooltip.classList.add('visible');
+      });
+
+      document.body.addEventListener('mousemove', (e) => {
+        if (!tooltip.classList.contains('visible')) return;
+        const pad = 14;
+        const rect = tooltip.getBoundingClientRect();
+        let left = e.clientX + pad;
+        let top = e.clientY + pad;
+        if (left + rect.width > window.innerWidth - 10) left = e.clientX - rect.width - pad;
+        if (top + rect.height > window.innerHeight - 10) top = e.clientY - rect.height - pad;
+        tooltip.style.left = `${Math.max(8, left)}px`;
+        tooltip.style.top = `${Math.max(8, top)}px`;
+      });
+
+      document.body.addEventListener('mouseout', (e) => {
+        if (e.target.closest('.tier-tooltip-trigger')) {
+          tooltip.classList.remove('visible');
+        }
+      });
+
+      // Book Modal close
+      document.getElementById('book-modal-close').addEventListener('click', closeBookModal);
+      document.getElementById('book-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'book-modal') closeBookModal();
+      });
+
+      // Sync Modal
+      const syncModal = document.getElementById('sync-modal');
+      document.getElementById('open-sync-btn').addEventListener('click', () => {
+        syncModal.classList.remove('hidden');
+        syncModal.classList.add('flex');
+      });
+      document.getElementById('sync-modal-close').addEventListener('click', () => {
+        syncModal.classList.add('hidden');
+        syncModal.classList.remove('flex');
+      });
+      syncModal.addEventListener('click', (e) => {
+        if (e.target.id === 'sync-modal') {
+          syncModal.classList.add('hidden');
+          syncModal.classList.remove('flex');
+        }
+      });
+      document.getElementById('save-sync-btn').addEventListener('click', async () => {
+        const bUrl = document.getElementById('input-books-csv').value.trim();
+        const tUrl = document.getElementById('input-toread-csv').value.trim();
+        safeSet('bt_books_csv_url', bUrl);
+        safeSet('bt_toread_csv_url', tUrl);
+        syncModal.classList.add('hidden');
+        syncModal.classList.remove('flex');
+        await loadData();
+      });
+      document.getElementById('reset-sync-btn').addEventListener('click', async () => {
+        safeSet('bt_books_csv_url', '');
+        safeSet('bt_toread_csv_url', '');
+        document.getElementById('input-books-csv').value = '';
+        document.getElementById('input-toread-csv').value = '';
+        syncModal.classList.add('hidden');
+        syncModal.classList.remove('flex');
+        await loadData();
+      });
+
+      // Escape key closes modals
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          closeBookModal();
+          syncModal.classList.add('hidden');
+          syncModal.classList.remove('flex');
+        }
+      });
+
+      switchTab('overview');
+      loadData();
+    });
+  </script>
+</body>
+</html>
